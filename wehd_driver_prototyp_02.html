@@ -1,0 +1,41 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Wehd Driver – Prototyp 0.2</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#20251f;font-family:Arial,sans-serif}canvas{display:block;width:100%;height:100%;image-rendering:auto}.hud{position:fixed;z-index:5;color:white;background:rgba(0,0,0,.72);border:1px solid #777;border-radius:9px;padding:10px 13px;left:12px;top:12px;font-size:14px;line-height:1.4}.mission{position:fixed;z-index:5;left:50%;top:12px;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.75);border-radius:9px;padding:9px 15px;text-align:center;min-width:250px}.help{position:fixed;z-index:5;right:12px;bottom:12px;color:#fff;background:rgba(0,0,0,.7);padding:9px;border-radius:8px;font-size:12px}.map{position:fixed;z-index:5;right:12px;top:12px;width:180px;height:180px;border:2px solid rgba(255,255,255,.6);border-radius:8px;background:#172016}@media(max-width:700px){.map{display:none}.help{left:12px;right:12px;text-align:center}.mission{top:65px}}
+</style></head><body><canvas id="game"></canvas><canvas id="minimap" class="map" width="180" height="180"></canvas><div class="hud"><b>WEHD DRIVER</b><br>Trabant 601 · Prototyp 0.2<br>Tempo: <span id="speed">0</span> km/h</div><div id="mission" class="mission">MISSION 01<br><small>Fahre zum Ringleinsbrunnen</small></div><div class="help">WASD / Pfeile · F = Handbremse · R = Neustart</div>
+<script>
+'use strict';
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const mini=document.getElementById('minimap'),mx=mini.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=Math.floor(W*DPR);canvas.height=Math.floor(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+const roads=[
+ {n:'Am Texas',a:[-105,0],b:[105,0],w:12},{n:'Heimstättenring',a:[-70,-45],b:[70,-45],w:12},{n:'Nebenstraße 1',a:[-70,-75],b:[70,-75],w:9},{n:'Nebenstraße 2',a:[-70,-15],b:[-10,-75],w:9},{n:'Nebenstraße 3',a:[10,-15],b:[70,-75],w:9},{n:'Schlossbergstraße',a:[-55,-95],b:[-55,95],w:10},{n:'Verbindung Ost',a:[55,-95],b:[55,95],w:10},{n:'Wehd Verbindung',a:[-100,55],b:[100,55],w:10},{n:'Wehd Verbindung 2',a:[-100,80],b:[100,80],w:9}
+];
+const places=[
+ {name:'Ringleinsbrunnen',x:-38,z:-3,type:'fountain'},
+ {name:'Kerwaplatz',x:26,z:-43,type:'square'},
+ {name:'Schlossberg',x:-58,z:65,type:'hill'},
+ {name:'Frankenbaude',x:63,z:-70,type:'inn'},
+ {name:'Gefängnis',x:58,z:68,type:'jail'}
+];
+const buildings=[];
+function addBlock(x,z,w,d,c){buildings.push({x,z,w,d,c})}
+for(let x=-88;x<=88;x+=22){addBlock(x,-58,15,13,'#b6ad9c');addBlock(x,48,15,13,'#a9aaa3')}
+addBlock(-80,18,20,16,'#8c8175');addBlock(78,18,20,16,'#918478');addBlock(-82,90,18,15,'#aaa18f');addBlock(82,92,18,15,'#aaa18f');
+const trees=[];for(let i=0;i<75;i++){let x=(Math.random()*220-110),z=(Math.random()*220-110);if(Math.abs(x)<65||Math.abs(z)<38)continue;trees.push({x,z})}
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault();if(e.key.toLowerCase()==='r')reset()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const car={x:0,z:-82,a:0,v:0};
+function reset(){car.x=0;car.z=-82;car.a=0;car.v=0}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function worldToScreen(x,z){const scale=Math.min(W,H)/135;const dx=x-car.x,dz=z-car.z;const ca=Math.cos(car.a),sa=Math.sin(car.a);return{x:W/2+(dx*ca-dz*sa)*scale,y:H*.57+(dx*sa+dz*ca)*scale*.78,s:scale}}
+function lineRoad(r){const p=worldToScreen(r.a[0],r.a[1]),q=worldToScreen(r.b[0],r.b[1]);ctx.lineCap='butt';ctx.strokeStyle='#252729';ctx.lineWidth=r.w*p.s;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.strokeStyle='#747474';ctx.lineWidth=1.5;ctx.setLineDash([12,12]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.setLineDash([])}
+function drawTree(t){const p=worldToScreen(t.x,t.z);const r=Math.max(5,12*p.s);ctx.fillStyle='#5a402a';ctx.fillRect(p.x-2,p.y-r*.15,4,r*.8);ctx.fillStyle='#2d5633';ctx.beginPath();ctx.arc(p.x,p.y-r*.45,r,0,Math.PI*2);ctx.fill()}
+function drawBuilding(b){const p=worldToScreen(b.x,b.z),w=b.w*p.s,d=b.d*p.s*.52;if(p.x<-w||p.x>W+w||p.y<-d||p.y>H+d)return;ctx.fillStyle='#555';ctx.fillRect(p.x-w/2,p.y-d,w,d);ctx.fillStyle=b.c;ctx.fillRect(p.x-w/2,p.y-d+3,w,d-3);ctx.fillStyle='#514a44';ctx.fillRect(p.x-w/2,p.y-d,w,Math.max(3,3*p.s));ctx.fillStyle='#596a6e';for(let xx=p.x-w*.3;xx<p.x+w*.31;xx+=w*.3)ctx.fillRect(xx,p.y-d*.65,Math.max(3,p.s*1.4),Math.max(5,p.s*2))}
+function drawPlace(l){const p=worldToScreen(l.x,l.z),r=Math.max(7,7*p.s);ctx.fillStyle=l.type==='hill'?'#7854a0':l.type==='jail'?'#666':l.type==='inn'?'#b65c43':l.type==='square'?'#d08a37':'#4e98cf';ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText(l.name,p.x,p.y-r-7)}
+function drawCar(){const s=Math.min(W,H)/850;ctx.save();ctx.translate(W/2,H*.57);ctx.rotate(-car.a);ctx.scale(s,s);ctx.fillStyle='#111';ctx.fillRect(-59,-92,118,184);ctx.fillStyle='#d6cbaa';ctx.fillRect(-50,-82,100,164);ctx.fillStyle='#68777a';ctx.fillRect(-39,-52,78,43);ctx.fillRect(-39,9,78,40);ctx.fillStyle='#171717';ctx.fillRect(-60,-65,14,31);ctx.fillRect(46,-65,14,31);ctx.fillRect(-60,31,14,31);ctx.fillRect(46,31,14,31);ctx.fillStyle='#eee1bd';ctx.fillRect(-38,-78,21,7);ctx.fillRect(17,-78,21,7);ctx.fillStyle='#c33b2d';ctx.fillRect(-38,70,21,7);ctx.fillRect(17,70,21,7);ctx.restore()}
+function renderMap(){mx.clearRect(0,0,180,180);mx.fillStyle='#1c271b';mx.fillRect(0,0,180,180);const sx=x=>90+x*.64,sy=z=>90+z*.64;mx.strokeStyle='#555';mx.lineWidth=5;roads.forEach(r=>{mx.beginPath();mx.moveTo(sx(r.a[0]),sy(r.a[1]));mx.lineTo(sx(r.b[0]),sy(r.b[1]));mx.stroke()});places.forEach(l=>{mx.fillStyle=l.type==='hill'?'#a06bd0':l.type==='jail'?'#999':l.type==='inn'?'#e17a55':l.type==='square'?'#e0a04a':'#66b5e0';mx.beginPath();mx.arc(sx(l.x),sy(l.z),4,0,7);mx.fill()});mx.fillStyle='#fff';mx.beginPath();mx.arc(sx(car.x),sy(car.z),3,0,7);mx.fill()}
+function loop(){requestAnimationFrame(loop);const up=keys.w||keys.arrowup,down=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright;if(up)car.v+=.025;if(down)car.v-=.03;car.v*=keys.f?.9:.985;car.v=clamp(car.v,-.85,2.05);const steer=(left?-1:0)+(right?1:0);car.a+=steer*.035*(.25+Math.min(1,Math.abs(car.v)));car.x+=Math.sin(car.a)*car.v;car.z+=Math.cos(car.a)*car.v;car.x=clamp(car.x,-115,115);car.z=clamp(car.z,-115,115);
+ctx.fillStyle='#7890a0';ctx.fillRect(0,0,W,H);const sky=ctx.createLinearGradient(0,0,0,H*.62);sky.addColorStop(0,'#6f8ea4');sky.addColorStop(1,'#c7c9c0');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H*.62);ctx.fillStyle='#5b6f52';ctx.fillRect(0,H*.48,W,H*.17);ctx.fillStyle='#4f6647';ctx.fillRect(0,H*.65,W,H*.35);
+trees.slice().sort((a,b)=>((b.x-car.x)**2+(b.z-car.z)**2)-((a.x-car.x)**2+(a.z-car.z)**2)).forEach(drawTree);buildings.slice().sort((a,b)=>((b.x-car.x)**2+(b.z-car.z)**2)-((a.x-car.x)**2+(a.z-car.z)**2)).forEach(drawBuilding);roads.forEach(lineRoad);places.forEach(drawPlace);drawCar();renderMap();let target=places[0],d=Infinity;for(const l of places){const dd=Math.hypot(car.x-l.x,car.z-l.z);if(dd<d){d=dd;target=l}}document.getElementById('speed').textContent=Math.round(Math.abs(car.v)*45);document.getElementById('mission').innerHTML=d<7?'MISSION 01 ERFÜLLT!<br><small>Ringleinsbrunnen erreicht</small>':'MISSION 01<br><small>Fahre zum Ringleinsbrunnen · '+Math.round(Math.hypot(car.x-places[0].x,car.z-places[0].z))+' m</small>';}
+loop();
+</script></body></html>
